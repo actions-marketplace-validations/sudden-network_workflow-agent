@@ -1,4 +1,11 @@
-import { buildConfig, parseModelInput, resolveAuthStrategy } from './codex';
+import {
+  buildConfig,
+  getAuthFileSecretUpdate,
+  hasAuthFileChanged,
+  parseModelInput,
+  resolveAuthStrategy,
+  shouldPrepareLinuxSandbox,
+} from './codex';
 
 describe('agent codex', () => {
   describe('buildConfig', () => {
@@ -10,11 +17,15 @@ describe('agent codex', () => {
 
       expect(config).toBe(
         [
+          'cli_auth_credentials_store = "file"',
+          '',
           '[mcp_servers.github]',
           'url = "http://localhost:1234/mcp"',
+          'default_tools_approval_mode = "approve"',
           '',
           '[mcp_servers.jira]',
           'url = "https://jira.example.com/mcp"',
+          'default_tools_approval_mode = "approve"',
         ].join('\n'),
       );
     });
@@ -26,26 +37,57 @@ describe('agent codex', () => {
     });
 
     it('parses model only', () => {
-      expect(parseModelInput('gpt-5.3-codex')).toEqual({ model: 'gpt-5.3-codex', reasoningEffort: undefined });
+      expect(parseModelInput('test-model')).toEqual({
+        model: 'test-model',
+        reasoningEffort: undefined,
+        serviceTier: undefined,
+      });
     });
 
     it('parses model and reasoning effort', () => {
-      expect(parseModelInput('gpt-5.3-codex/xhigh')).toEqual({
-        model: 'gpt-5.3-codex',
+      expect(parseModelInput('test-model/xhigh')).toEqual({
+        model: 'test-model',
         reasoningEffort: 'xhigh',
+        serviceTier: undefined,
+      });
+    });
+
+    it('parses model, reasoning effort, and service tier', () => {
+      expect(parseModelInput('gpt-5.6-sol/xhigh/fast')).toEqual({
+        model: 'gpt-5.6-sol',
+        reasoningEffort: 'xhigh',
+        serviceTier: 'fast',
       });
     });
 
     it('trims whitespace', () => {
-      expect(parseModelInput(' gpt-5.3-codex / high ')).toEqual({
-        model: 'gpt-5.3-codex',
+      expect(parseModelInput(' test-model / high / fast ')).toEqual({
+        model: 'test-model',
         reasoningEffort: 'high',
+        serviceTier: 'fast',
       });
     });
 
     it('handles empty model or effort', () => {
-      expect(parseModelInput('/high')).toEqual({ model: undefined, reasoningEffort: 'high' });
-      expect(parseModelInput('gpt-5.3-codex/')).toEqual({ model: 'gpt-5.3-codex', reasoningEffort: undefined });
+      expect(parseModelInput('/high')).toEqual({
+        model: undefined,
+        reasoningEffort: 'high',
+        serviceTier: undefined,
+      });
+      expect(parseModelInput('test-model/')).toEqual({
+        model: 'test-model',
+        reasoningEffort: undefined,
+        serviceTier: undefined,
+      });
+    });
+
+    it('throws when service tier skips reasoning effort', () => {
+      expect(() => parseModelInput('gpt-5.6-sol//fast')).toThrow(
+        'Invalid model input: service tier requires reasoning effort.',
+      );
+      expect(() => parseModelInput('gpt-5.6-sol/ /fast')).toThrow(
+        'Invalid model input: service tier requires reasoning effort.',
+      );
     });
   });
 
@@ -88,4 +130,57 @@ describe('agent codex', () => {
       );
     });
   });
-})
+
+  describe('shouldPrepareLinuxSandbox', () => {
+    afterEach(() => {
+      delete process.env.INPUT_SUDO;
+      delete process.env.RUNNER_OS;
+      delete process.env.RUNNER_ENVIRONMENT;
+    });
+
+    it('prepares non-sudo runs on GitHub-hosted Linux', () => {
+      process.env.RUNNER_OS = 'Linux';
+      process.env.RUNNER_ENVIRONMENT = 'github-hosted';
+
+      expect(shouldPrepareLinuxSandbox()).toBe(true);
+    });
+
+    it('skips sudo mode', () => {
+      process.env.INPUT_SUDO = 'true';
+      process.env.RUNNER_OS = 'Linux';
+      process.env.RUNNER_ENVIRONMENT = 'github-hosted';
+
+      expect(shouldPrepareLinuxSandbox()).toBe(false);
+    });
+
+    it('skips self-hosted Linux runners', () => {
+      process.env.RUNNER_OS = 'Linux';
+      process.env.RUNNER_ENVIRONMENT = 'self-hosted';
+
+      expect(shouldPrepareLinuxSandbox()).toBe(false);
+    });
+  });
+
+  describe('hasAuthFileChanged', () => {
+    it('returns false when unchanged', () => {
+      expect(hasAuthFileChanged('{ "ok": true }', '{ "ok": true }\n')).toBe(false);
+    });
+
+    it('returns true when changed', () => {
+      expect(hasAuthFileChanged('{ "ok": true }', '{ "ok": false }')).toBe(true);
+    });
+  });
+
+  describe('getAuthFileSecretUpdate', () => {
+    it('returns update when auth file changed', () => {
+      expect(getAuthFileSecretUpdate('{ "ok": true }', '{ "ok": false }\n')).toEqual({
+        authFile: '{ "ok": false }',
+        secretName: 'CODEX_AUTH_JSON',
+      });
+    });
+
+    it('skips unchanged auth file', () => {
+      expect(getAuthFileSecretUpdate('{ "ok": true }', '{ "ok": true }\n')).toBeUndefined();
+    });
+  });
+});

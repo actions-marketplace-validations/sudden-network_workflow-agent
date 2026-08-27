@@ -31,7 +31,7 @@ This makes iterative work practical: the agent remembers what it already covered
 | `agent_auth_file` | no | Agent auth file content (agent-specific). |
 | `github_token` | no | GitHub token used by the action (defaults to the workflow token). |
 | `github_token_actor` | no | Actor login for `github_token` when using a non-workflow token (e.g. `sudden-agent[bot]`). |
-| `model` | no | Agent model override (for Codex, append reasoning effort with /, e.g. `gpt-5.3-codex/xhigh`) |
+| `model` | no | Agent model override (for Codex, append reasoning effort and service tier with `/`, e.g. `gpt-5.6-sol/xhigh/fast`). |
 | `prompt` | no | Additional instructions for the agent. |
 | `resume` | no | Enable session persistence. Default: `false`. |
 | `sudo` | no | Disable sandbox; allow write + network access. Default: `false`. |
@@ -44,6 +44,18 @@ This makes iterative work practical: the agent remembers what it already covered
 - Use `prompt` for per-workflow instructions.
 - If you want repo-level instructions, add an [AGENTS.md](https://agents.md/) file and run this action after `actions/checkout` so the agent can read it.
 
+### Codex model selection
+
+Set `model` to `<model>[/<reasoning effort>[/<service tier>]]`. For example, use `gpt-5.6-sol/xhigh/fast` for Sol with extra-high reasoning and fast mode.
+
+Current GPT-5.6 choices are:
+
+- `gpt-5.6-sol` for complex work where capability matters most.
+- `gpt-5.6-terra` to balance capability and cost.
+- `gpt-5.6-luna` for efficient, high-volume work.
+
+See OpenAI's [model guidance](https://developers.openai.com/api/docs/guides/latest-model) for current model and reasoning options. Omit `model` to let Codex choose its default.
+
 ## Authentication
 
 Authentication is agent-specific, but this action exposes two generic ways to pass credentials:
@@ -54,6 +66,8 @@ Authentication is agent-specific, but this action exposes two generic ways to pa
 Treat `agent_auth_file` like a password (it grants access to the underlying agent account).
 
 For the default agent (`codex`), `agent_auth_file` can be used to inject Codex's `auth.json` (from `~/.codex/auth.json`) so the CLI can use a ChatGPT subscription.
+
+To use Codex with a ChatGPT subscription in GitHub Actions, store a dedicated `CODEX_AUTH_JSON` secret and use a [GitHub App token](github-app/README.md) so the action can save the updated Codex login after each run. See the [GitHub App setup](github-app/README.md) for the workflow setup and bootstrap command.
 
 ## Permissions
 
@@ -82,6 +96,7 @@ Note: GitHub blocks `GITHUB_TOKEN` from updating workflow files in `.github/work
 - GitHub side effects are constrained by the workflow `permissions` you grant to `GITHUB_TOKEN`.
 - By default, `GITHUB_TOKEN` is scoped to the repository running the workflow: it cannot write to other repositories unless you supply a broader token with cross-repo access.
 - Agents run in `read-only` sandbox mode: they can read files but cannot write to disk or access the network, even from shell commands.
+- In non-`sudo` Codex mode on GitHub-hosted Linux runners, this action prepares Codex sandboxing by enabling unprivileged user namespaces and clearing Ubuntu's AppArmor user namespace gate for the rest of the job.
 - Use clear, scoped prompts and least-privilege permissions.
 - Agents can make mistakes, so scope triggers carefully and keep permissions minimal before enabling.
 - Keep humans in the loop for decisions that affect code, security, or policy.
