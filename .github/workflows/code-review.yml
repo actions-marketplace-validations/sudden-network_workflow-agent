@@ -18,9 +18,13 @@ jobs:
   code-review:
     if: >-
       (github.event_name == 'pull_request' &&
+      github.event.pull_request.user.login != 'dependabot[bot]' &&
       github.event.pull_request.head.repo.full_name == github.repository) ||
-      github.event_name == 'pull_request_review_comment' ||
-      (github.event_name == 'issue_comment' && github.event.issue.pull_request)
+      (github.event_name == 'pull_request_review_comment' &&
+      github.event.pull_request.user.login != 'dependabot[bot]') ||
+      (github.event_name == 'issue_comment' &&
+      github.event.issue.pull_request &&
+      github.event.issue.user.login != 'dependabot[bot]')
     runs-on: ubuntu-latest
     permissions:
       contents: write # apply fixes when requested
@@ -29,13 +33,13 @@ jobs:
       actions: read # resume sessions via artifacts
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7.0.1
 
       - name: Run sudden-agent
-        uses: ./
+        uses: $/
         with:
           agent_auth_file: ${{ secrets.CODEX_AUTH_JSON }}
-          model: gpt-5.6-sol/xhigh/fast
+          model: gpt-6.2-sol/high
           resume: true
           prompt: |
             Goals:

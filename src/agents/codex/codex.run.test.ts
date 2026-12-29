@@ -45,13 +45,13 @@ describe('codex run', () => {
   });
 
   it('passes model config', async () => {
-    inputsMock.model = 'gpt-5.6-sol/xhigh/fast';
+    inputsMock.model = 'gpt-6.2-sol/xhigh/fast';
 
     await run('prompt');
 
     const args = runCommandMock.mock.calls[0][1];
     expect(args).toEqual(expect.arrayContaining([
-      '--model=gpt-5.6-sol',
+      '--model=gpt-6.2-sol',
       '--config=model_reasoning_effort=xhigh',
       '--config=service_tier=fast',
     ]));
